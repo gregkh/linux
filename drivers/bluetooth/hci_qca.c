@@ -1081,6 +1081,7 @@ static void qca_controller_memdump(struct work_struct *work)
 		if (!memdump_buf) {
 			bt_dev_err(hu->hdev, "QCA: Discarding other packets");
 			kfree(qca_memdump);
+			qca->qca_memdump = NULL;
 			kfree_skb(skb);
 			qca->qca_memdump = NULL;
 			mutex_unlock(&qca->hci_memdump_lock);
