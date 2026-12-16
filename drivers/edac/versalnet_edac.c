@@ -854,12 +854,13 @@ err_alloc:
 		if (!mci)
 			continue;
 
-		if (mci->pdev) {
-			device_unregister(mci->pdev);
-			edac_mc_del_mc(mci->pdev);
-		}
+		dev = mci->pdev;
+		if (dev)
+			edac_mc_del_mc(dev);
 
 		edac_mc_free(mci);
+		if (dev)
+			device_unregister(dev);
 	}
 
 	return rc;
@@ -868,15 +869,19 @@ err_alloc:
 static void remove_versalnet(struct mc_priv *priv)
 {
 	struct mem_ctl_info *mci;
+	struct device *dev;
 	int i;
 
 	for (i = 0; i < NUM_CONTROLLERS; i++) {
-		device_unregister(priv->mci[i]->pdev);
-		mci = edac_mc_del_mc(priv->mci[i]->pdev);
-		if (!mci)
+		dev = priv->mci[i]->pdev;
+		mci = edac_mc_del_mc(dev);
+		if (!mci) {
+			device_unregister(dev);
 			return;
+		}
 
 		edac_mc_free(mci);
+		device_unregister(dev);
 	}
 }
 
