@@ -1438,10 +1438,11 @@ static int smbd_post_send_iter(struct smbdirect_socket *sc,
 					      sc->status != SMBDIRECT_SOCKET_CONNECTED);
 		if (sc->status != SMBDIRECT_SOCKET_CONNECTED)
 			rc = -ENOTCONN;
+		/* we already have a send credit to give back */
 		if (rc < 0) {
 			log_outgoing(ERR, "disconnected not sending on last credit\n");
 			rc = -EAGAIN;
-			goto err_wait_credit;
+			goto err_alloc;
 		}
 
 		new_credits = manage_credits_prior_sending(sc);
