@@ -829,8 +829,10 @@ int nvmem_add_cells_from_dt(struct nvmem_device *nvmem, struct device_node *np)
 		}
 
 		info.name = kasprintf(GFP_KERNEL, "%pOFn", child);
-		if (!info.name)
+		if (!info.name) {
+			of_node_put(child);
 			return -ENOMEM;
+		}
 		info.np = of_node_get(child);
 
 		if (nvmem->fixup_dt_cell_info)
