@@ -3540,7 +3540,9 @@ static int tun_chr_close(struct inode *inode, struct file *file)
 {
 	struct tun_file *tfile = file->private_data;
 
+	write_lock_bh(&tfile->sk.sk_callback_lock);
 	WRITE_ONCE(tfile->socket.file, NULL);
+	write_unlock_bh(&tfile->sk.sk_callback_lock);
 	tun_detach(tfile, true);
 
 	return 0;

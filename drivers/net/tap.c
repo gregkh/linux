@@ -518,7 +518,9 @@ static int tap_release(struct inode *inode, struct file *file)
 {
 	struct tap_queue *q = file->private_data;
 
+	write_lock_bh(&q->sk.sk_callback_lock);
 	WRITE_ONCE(q->sock.file, NULL);
+	write_unlock_bh(&q->sk.sk_callback_lock);
 	tap_put_queue(q);
 	return 0;
 }
