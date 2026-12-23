@@ -219,7 +219,7 @@ struct zl3073x_pin_props *zl3073x_pin_props_get(struct zl3073x_dev *zldev,
 	const char *type;
 	u32 curr_freq;
 
-	props = kzalloc(sizeof(*props), GFP_KERNEL);
+	props = kzalloc_obj(*props);
 	if (!props)
 		return ERR_PTR(-ENOMEM);
 
@@ -273,6 +273,8 @@ struct zl3073x_pin_props *zl3073x_pin_props_get(struct zl3073x_dev *zldev,
 			props->dpll_props.type = DPLL_PIN_TYPE_INT_OSCILLATOR;
 		else if (!strcmp(type, "synce"))
 			props->dpll_props.type = DPLL_PIN_TYPE_SYNCE_ETH_PORT;
+		else if (!strcmp(type, "mux"))
+			props->dpll_props.type = DPLL_PIN_TYPE_MUX;
 		else
 			dev_warn(zldev->dev,
 				 "Unknown or unsupported pin type '%s'\n",
@@ -308,7 +310,7 @@ struct zl3073x_pin_props *zl3073x_pin_props_get(struct zl3073x_dev *zldev,
 
 skip_fwnode_props:
 	/* Allocate frequency ranges list - extra slot for current frequency */
-	ranges = kcalloc(num_freqs + 1, sizeof(*ranges), GFP_KERNEL);
+	ranges = kzalloc_objs(*ranges, num_freqs + 1);
 	if (!ranges) {
 		rc = -ENOMEM;
 		goto err_alloc_ranges;

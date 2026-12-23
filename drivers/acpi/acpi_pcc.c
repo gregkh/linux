@@ -68,7 +68,7 @@ acpi_pcc_address_space_setup(acpi_handle region_handle, u32 function,
 	if (function != ACPI_REGION_ACTIVATE)
 		return AE_BAD_PARAMETER;
 
-	data = kzalloc(sizeof(*data), GFP_KERNEL);
+	data = kzalloc_obj(*data);
 	if (!data)
 		return AE_NO_MEMORY;
 

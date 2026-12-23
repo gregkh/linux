@@ -24,8 +24,6 @@
 
 #include "pci.h"
 
-#define PCI_DOE_FEATURE_DISCOVERY 0
-
 /* Timeout of 1 second from 6.30.2 Operation, PCI Spec r6.0 */
 #define PCI_DOE_TIMEOUT HZ
 #define PCI_DOE_POLL_INTERVAL	(PCI_DOE_TIMEOUT / 128)
@@ -169,7 +167,7 @@ static int pci_doe_sysfs_feature_populate(struct pci_dev *pdev,
 	xa_for_each(&doe_mb->feats, i, entry)
 		num_features++;
 
-	attrs = kcalloc(num_features, sizeof(*attrs), GFP_KERNEL);
+	attrs = kzalloc_objs(*attrs, num_features);
 	if (!attrs) {
 		pci_warn(pdev, "Failed allocating the device_attribute array\n");
 		return -ENOMEM;
@@ -644,7 +642,7 @@ static struct pci_doe_mb *pci_doe_create_mb(struct pci_dev *pdev,
 	struct pci_doe_mb *doe_mb;
 	int rc;
 
-	doe_mb = kzalloc(sizeof(*doe_mb), GFP_KERNEL);
+	doe_mb = kzalloc_obj(*doe_mb);
 	if (!doe_mb)
 		return ERR_PTR(-ENOMEM);
 
@@ -861,8 +859,8 @@ void pci_doe_init(struct pci_dev *pdev)
 						      PCI_EXT_CAP_ID_DOE))) {
 		doe_mb = pci_doe_create_mb(pdev, offset);
 		if (IS_ERR(doe_mb)) {
-			pci_err(pdev, "[%x] failed to create mailbox: %ld\n",
-				offset, PTR_ERR(doe_mb));
+			pci_err(pdev, "[%x] failed to create mailbox: %pe\n",
+				offset, doe_mb);
 			continue;
 		}
 

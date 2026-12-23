@@ -10,7 +10,6 @@
 #ifndef _CIFS_FS_SB_H
 #define _CIFS_FS_SB_H
 
-#include <linux/atomic.h>
 #include <linux/backing-dev.h>
 
 #define CIFS_MOUNT_NO_PERM      1 /* do not do client vfs_perm check */
@@ -76,9 +75,4 @@ struct cifs_sb_info {
 	 */
 	struct dentry *root;
 };
-
-/* Mount flags are accessed locklessly by mount/remount and reconnect paths. */
-#define cifs_sb_flags(cifs_sb) \
-	((unsigned int)atomic_read(&(cifs_sb)->mnt_cifs_flags))
-
 #endif				/* _CIFS_FS_SB_H */

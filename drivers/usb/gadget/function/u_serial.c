@@ -1153,11 +1153,11 @@ static int gs_console_init(struct gs_port *port)
 	if (port->console)
 		return 0;
 
-	cons = kzalloc(sizeof(*port->console), GFP_KERNEL);
+	cons = kzalloc_obj(*port->console);
 	if (!cons)
 		return -ENOMEM;
 
-	strcpy(cons->console.name, "ttyGS");
+	strscpy(cons->console.name, "ttyGS");
 	cons->console.write = gs_console_write;
 	cons->console.device = gs_console_device;
 	cons->console.flags = CON_PRINTBUFFER;
@@ -1313,7 +1313,7 @@ gs_port_alloc(unsigned port_num, struct usb_cdc_line_coding *coding)
 		goto out;
 	}
 
-	port = kzalloc(sizeof(struct gs_port), GFP_KERNEL);
+	port = kzalloc_obj(struct gs_port);
 	if (port == NULL) {
 		ret = -ENOMEM;
 		goto out;

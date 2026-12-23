@@ -207,7 +207,7 @@ static int do_dev_config(struct comedi_device *dev, struct comedi_devconfig *it)
 		snprintf(file, sizeof(file), "/dev/comedi%d", minor);
 		file[sizeof(file) - 1] = 0;
 
-		d = comedi_open(file);
+		d = comedi_open_from(file, dev->minor);
 
 		if (!d) {
 			dev_err(dev->class_dev,
@@ -226,7 +226,7 @@ static int do_dev_config(struct comedi_device *dev, struct comedi_devconfig *it)
 				nope = -EINVAL;
 				break;
 			}
-			bdev = kmalloc(sizeof(*bdev), GFP_KERNEL);
+			bdev = kmalloc_obj(*bdev);
 			if (!bdev) {
 				nope = -ENOMEM;
 				break;
@@ -270,7 +270,7 @@ static int do_dev_config(struct comedi_device *dev, struct comedi_devconfig *it)
 
 		if (nope) {
 			/* Opened device cannot be used, so close it. */
-			comedi_close(d);
+			comedi_close_from(d, dev->minor);
 			if (nope < 0)
 				return nope;
 		}
@@ -340,7 +340,7 @@ static void bonding_detach(struct comedi_device *dev)
 			if (!bdev)
 				continue;
 			if (!test_and_set_bit(bdev->minor, devs_closed))
-				comedi_close(bdev->dev);
+				comedi_close_from(bdev->dev, dev->minor);
 			kfree(bdev);
 		}
 		kfree(devpriv->devs);

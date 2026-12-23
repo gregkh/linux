@@ -218,7 +218,6 @@ static int __init fake_numa_init(void)
 
 	set_cpuid_to_node(0, 0);
 	early_numa_add_cpu(0, 0);
-	node_set(0, numa_nodes_parsed);
 	pr_info("Faking a node at [mem %pap-%pap]\n", &start, &end);
 
 	return numa_add_memblk(0, start, end + 1);

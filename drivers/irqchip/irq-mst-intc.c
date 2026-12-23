@@ -266,7 +266,7 @@ static int __init mst_intc_of_init(struct device_node *dn,
 	if (irq_end < irq_start || irq_end - irq_start >= MST_INTC_MAX_IRQS)
 		return -EINVAL;
 
-	cd = kzalloc(sizeof(*cd), GFP_KERNEL);
+	cd = kzalloc_obj(*cd);
 	if (!cd)
 		return -ENOMEM;
 

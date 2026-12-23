@@ -68,7 +68,7 @@ int adf_cfg_dev_add(struct adf_accel_dev *accel_dev)
 {
 	struct adf_cfg_device_data *dev_cfg_data;
 
-	dev_cfg_data = kzalloc(sizeof(*dev_cfg_data), GFP_KERNEL);
+	dev_cfg_data = kzalloc_obj(*dev_cfg_data);
 	if (!dev_cfg_data)
 		return -ENOMEM;
 	INIT_LIST_HEAD(&dev_cfg_data->sec_list);
@@ -276,7 +276,7 @@ int adf_cfg_add_key_value_param(struct adf_accel_dev *accel_dev,
 	char temp_val[ADF_CFG_MAX_VAL_LEN_IN_BYTES];
 	int ret = 0;
 
-	key_val = kzalloc(sizeof(*key_val), GFP_KERNEL);
+	key_val = kzalloc_obj(*key_val);
 	if (!key_val)
 		return -ENOMEM;
 
@@ -351,7 +351,7 @@ int adf_cfg_section_add(struct adf_accel_dev *accel_dev, const char *name)
 	if (adf_cfg_sec_find(accel_dev, name))
 		goto unlock;
 
-	sec = kzalloc(sizeof(*sec), GFP_KERNEL);
+	sec = kzalloc_obj(*sec);
 	if (!sec) {
 		ret = -ENOMEM;
 		goto unlock;

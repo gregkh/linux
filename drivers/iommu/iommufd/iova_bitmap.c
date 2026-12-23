@@ -117,6 +117,7 @@ struct iova_bitmap {
 	/* length of the IOVA range for the whole bitmap */
 	size_t length;
 
+	/* first error from recording an IOVA range */
 	int err;
 };
 
@@ -249,7 +250,7 @@ struct iova_bitmap *iova_bitmap_alloc(unsigned long iova, size_t length,
 	struct iova_bitmap *bitmap;
 	int rc;
 
-	bitmap = kzalloc(sizeof(*bitmap), GFP_KERNEL);
+	bitmap = kzalloc_obj(*bitmap);
 	if (!bitmap)
 		return ERR_PTR(-ENOMEM);
 

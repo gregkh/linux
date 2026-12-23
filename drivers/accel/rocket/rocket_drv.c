@@ -41,7 +41,7 @@ rocket_vm_destroy(struct kref *kref)
 static struct rocket_vm *
 rocket_vm_create(struct device *dev)
 {
-	struct rocket_vm *vm = kmalloc(sizeof(*vm), GFP_KERNEL);
+	struct rocket_vm *vm = kmalloc_obj(*vm);
 	u64 start, end;
 	void *err;
 
@@ -87,7 +87,7 @@ rocket_open(struct drm_device *dev, struct drm_file *file)
 	if (!try_module_get(THIS_MODULE))
 		return -EINVAL;
 
-	rocket_priv = kzalloc(sizeof(*rocket_priv), GFP_KERNEL);
+	rocket_priv = kzalloc_obj(*rocket_priv);
 	if (!rocket_priv) {
 		ret = -ENOMEM;
 		goto err_put_mod;
@@ -221,17 +221,18 @@ static int rocket_probe(struct platform_device *pdev)
 	return ret;
 }
 
+static int find_core_for_dev(struct device *dev);
+
 static void rocket_remove(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	int core = find_core_for_dev(dev);
 
-	for (unsigned int core = 0; core < rdev->num_cores; core++) {
-		if (rdev->cores[core].dev == dev) {
-			rocket_core_fini(&rdev->cores[core]);
-			rdev->num_cores--;
-			break;
-		}
-	}
+	if (core < 0)
+		return;
+
+	rocket_core_fini(&rdev->cores[core]);
+	rdev->num_cores--;
 
 	if (rdev->num_cores == 0) {
 		/* Last core removed, deinitialize DRM device. */

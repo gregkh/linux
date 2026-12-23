@@ -11,6 +11,7 @@
 #include <asm/apic.h>
 #include <asm/cpu.h>
 #include <asm/cpu_device_id.h>
+#include <asm/cpuid/api.h>
 #include <asm/smp.h>
 #include <asm/numa.h>
 #include <asm/cacheinfo.h>
@@ -125,11 +126,12 @@ static void bsp_init_hygon(struct cpuinfo_x86 *c)
 
 static void early_init_hygon(struct cpuinfo_x86 *c)
 {
-	u32 dummy;
+	u64 val;
 
 	set_cpu_cap(c, X86_FEATURE_K8);
 
-	rdmsr_safe(MSR_AMD64_PATCH_LEVEL, &c->microcode, &dummy);
+	rdmsrq_safe(MSR_AMD64_PATCH_LEVEL, &val);
+	c->microcode = (u32)val;
 
 	/*
 	 * c->x86_power is 8000_0007 edx. Bit 8 is TSC runs at constant rate
@@ -182,26 +184,26 @@ static const struct x86_cpu_id erratum_1386_microcode[] = {
 	{}
 };
 
-static void init_hygon(struct cpuinfo_x86 *c)
+static void fix_erratum_1386(struct cpuinfo_x86 *c)
 {
-	u64 vm_cr;
-
-	early_init_hygon(c);
-
 	/*
 	 * Work around Erratum 1386.  The XSAVES instruction malfunctions in
 	 * certain circumstances on affected Hygon processors. Clear the feature
 	 * flag only on microcode revisions without the fix.
 	 */
-	if (c->x86 == 0x18 && (c->x86_model <= 0x06 || c->x86_model == 0x10) &&
-	    !x86_match_min_microcode_rev(erratum_1386_microcode))
-		clear_cpu_cap(c, X86_FEATURE_XSAVES);
+	if (x86_match_min_microcode_rev(erratum_1386_microcode))
+		return;
 
-	/*
-	 * Bit 31 in normal CPUID used for nonstandard 3DNow ID;
-	 * 3DNow is IDd by bit 31 in extended CPUID (1*32+31) anyway
-	 */
-	clear_cpu_cap(c, 0*32+31);
+	clear_cpu_cap(c, X86_FEATURE_XSAVES);
+}
+
+static void init_hygon(struct cpuinfo_x86 *c)
+{
+	u64 vm_cr;
+
+	early_init_hygon(c);
+	if (c->x86 == 0x18 && (c->x86_model <= 0x06 || c->x86_model == 0x10))
+		fix_erratum_1386(c);
 
 	set_cpu_cap(c, X86_FEATURE_REP_GOOD);
 

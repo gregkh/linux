@@ -518,9 +518,7 @@ static int tap_release(struct inode *inode, struct file *file)
 {
 	struct tap_queue *q = file->private_data;
 
-	write_lock_bh(&q->sk.sk_callback_lock);
 	WRITE_ONCE(q->sock.file, NULL);
-	write_unlock_bh(&q->sk.sk_callback_lock);
 	tap_put_queue(q);
 	return 0;
 }
@@ -1213,7 +1211,7 @@ int tap_queue_resize(struct tap_dev *tap)
 	int n = tap->numqueues;
 	int ret, i = 0;
 
-	rings = kmalloc_array(n, sizeof(*rings), GFP_KERNEL);
+	rings = kmalloc_objs(*rings, n);
 	if (!rings)
 		return -ENOMEM;
 
@@ -1233,7 +1231,7 @@ static int tap_list_add(dev_t major, const char *device_name)
 {
 	struct major_info *tap_major;
 
-	tap_major = kzalloc(sizeof(*tap_major), GFP_ATOMIC);
+	tap_major = kzalloc_obj(*tap_major, GFP_ATOMIC);
 	if (!tap_major)
 		return -ENOMEM;
 

@@ -118,10 +118,7 @@ int skb_gro_receive(struct sk_buff *p, struct sk_buff *skb)
 
 	if (unlikely(p->len + len >= GRO_LEGACY_MAX_SIZE)) {
 		if (NAPI_GRO_CB(skb)->proto != IPPROTO_TCP ||
-		    NAPI_GRO_CB(skb)->encap_mark ||
-		    p->encapsulation ||
-		    (p->protocol != htons(ETH_P_IPV6) &&
-		     p->protocol != htons(ETH_P_IP)))
+		    p->encapsulation)
 			return -E2BIG;
 	}
 

@@ -92,7 +92,7 @@ void amdgpu_vm_tlb_fence_create(struct amdgpu_device *adev,
 {
 	struct amdgpu_tlb_fence *f;
 
-	f = kmalloc(sizeof(*f), GFP_KERNEL);
+	f = kmalloc_obj(*f);
 	if (!f) {
 		/*
 		 * We can't fail since the PDEs and PTEs are already updated, so
@@ -112,7 +112,7 @@ void amdgpu_vm_tlb_fence_create(struct amdgpu_device *adev,
 	spin_lock_init(&f->lock);
 
 	dma_fence_init64(&f->base, &amdgpu_tlb_fence_ops, &f->lock,
-			 vm->tlb_fence_context, atomic64_read(&vm->tlb_seq));
+			 vm->tlb_fence_context, vm->tlb_seq);
 
 	/* TODO: We probably need a separate wq here */
 	dma_fence_get(&f->base);

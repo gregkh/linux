@@ -129,7 +129,7 @@ struct ceph_mdsmap *ceph_mdsmap_decode(struct ceph_mds_client *mdsc, void **p,
 	u32 target;
 	size_t export_targets_len;
 
-	m = kzalloc(sizeof(*m), GFP_NOFS);
+	m = kzalloc_obj(*m, GFP_NOFS);
 	if (!m)
 		return ERR_PTR(-ENOMEM);
 
@@ -175,7 +175,7 @@ struct ceph_mdsmap *ceph_mdsmap_decode(struct ceph_mds_client *mdsc, void **p,
 		goto corrupt;
 	}
 
-	m->m_info = kcalloc(m->possible_max_rank, sizeof(*m->m_info), GFP_NOFS);
+	m->m_info = kzalloc_objs(*m->m_info, m->possible_max_rank, GFP_NOFS);
 	if (!m->m_info)
 		goto nomem;
 

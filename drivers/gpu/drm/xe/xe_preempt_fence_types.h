@@ -12,7 +12,7 @@
 struct xe_exec_queue;
 
 /**
- * struct xe_preempt_fence - XE preempt fence
+ * struct xe_preempt_fence - Xe preempt fence
  *
  * hardware and triggers a callback once the xe_engine is complete.
  */
@@ -23,8 +23,8 @@ struct xe_preempt_fence {
 	struct list_head link;
 	/** @q: exec queue for this preempt fence */
 	struct xe_exec_queue *q;
-	/** @preempt_work: work struct which issues preemption */
-	struct work_struct preempt_work;
+	/** @preempt_work: work which issues preemption, delayed on retry */
+	struct delayed_work preempt_work;
 	/** @lock: dma-fence fence lock */
 	spinlock_t lock;
 	/** @error: preempt fence is in error state */

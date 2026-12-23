@@ -122,13 +122,68 @@ process_common_fetch_insn(struct fetch_insn *code, unsigned long *val)
 	case FETCH_OP_COMM:
 		*val = (unsigned long)current->comm;
 		break;
-	case FETCH_OP_DATA:
+	case FETCH_OP_IMMSTR:
 		*val = (unsigned long)code->data;
+		break;
+	case FETCH_OP_CURRENT:
+		*val = (unsigned long)current;
 		break;
 	default:
 		return -EILSEQ;
 	}
 	return 0;
+}
+
+/* On failure, zero out the destination */
+static nokprobe_inline int
+do_probe_mem_read_user(void *dest, void *src, size_t size)
+{
+	int ret;
+
+	/* Do not dereference NULL pointers */
+	ret = src ? probe_mem_read_user(dest, src, size) : -1;
+	if (ret < 0)
+		memset(dest, 0, size);
+	return ret;
+}
+
+/* On failure, zero out the destination */
+static nokprobe_inline int
+do_probe_mem_read(void *dest, void *src, size_t size)
+{
+	int ret;
+
+	/* Do not dereference NULL pointers */
+	ret = src ? probe_mem_read(dest, src, size) : -1;
+	if (ret < 0)
+		memset(dest, 0, size);
+	return ret;
+}
+
+static nokprobe_inline int
+do_fetch_store_string(unsigned long addr, void *dest, void *base)
+{
+	/* NULL addr gets zero size string */
+	if (!addr) {
+		void *__dest = get_loc_data(dest, base);
+
+		*(u32 *)dest = make_data_loc(0, __dest - base);
+		return 0;
+	}
+	return fetch_store_string(addr, dest, base);
+}
+
+static nokprobe_inline int
+do_fetch_store_string_user(unsigned long addr, void *dest, void *base)
+{
+	/* NULL addr gets zero size string */
+	if (!addr) {
+		void *__dest = get_loc_data(dest, base);
+
+		*(u32 *)dest = make_data_loc(0, __dest - base);
+		return 0;
+	}
+	return fetch_store_string_user(addr, dest, base);
 }
 
 /* From the 2nd stage, routine is same */
@@ -137,44 +192,55 @@ process_fetch_insn_bottom(struct fetch_insn *code, unsigned long val,
 			   void *dest, void *base)
 {
 	struct fetch_insn *s3 = NULL;
-	int total = 0, ret = 0, i = 0;
+	int total = 0, ret = 0, i = 0, offset;
 	u32 loc = 0;
-	unsigned long lval = val, addr;
+	unsigned long lval, llval = val;
 
 stage2:
 	/* 2nd stage: dereference memory if needed */
 	do {
+		lval = val;
 		/* Prevent dereferencing NULL val pointer */
-		addr = val ? val + code->offset : 0;
-		if (code->op == FETCH_OP_DEREF) {
-			lval = val;
-			if (!addr || probe_mem_read(&val, (void *)addr, sizeof(val)) < 0)
-				val = 0;
-		} else if (code->op == FETCH_OP_UDEREF) {
-			lval = val;
-			if (!addr || probe_mem_read_user(&val, (void *)addr, sizeof(val)) < 0)
-				val = 0;
-		} else
+		offset = val ? code->offset : 0;
+		switch (code->op) {
+		case FETCH_OP_DEREF:
+			do_probe_mem_read(&val, (void *)val + offset,
+					  sizeof(val));
 			break;
+		case FETCH_OP_UDEREF:
+			do_probe_mem_read_user(&val, (void *)val + offset,
+					       sizeof(val));
+			break;
+		case FETCH_OP_CPU_PTR:
+			/* Do not dereference NULL pointers */
+			if (val)
+				val = (unsigned long)this_cpu_ptr((void __percpu *)val);
+			break;
+		default:
+			lval = llval;
+			goto out;
+		}
+		llval = lval;
 		code++;
 	} while (1);
+out:
 
 	s3 = code;
 stage3:
 	/* 3rd stage: store value to buffer */
-	addr = val ? val + code->offset : 0;
 	if (unlikely(!dest)) {
+		offset = code->offset;
 		switch (code->op) {
 		case FETCH_OP_ST_STRING:
-			ret = val ? fetch_store_strlen(addr) : 0;
+			ret = val ? fetch_store_strlen(val + offset) : 0;
 			code++;
 			goto array;
 		case FETCH_OP_ST_USTRING:
-			ret = val ? fetch_store_strlen_user(addr) : 0;
+			ret = val ? fetch_store_strlen_user(val + offset) : 0;
 			code++;
 			goto array;
 		case FETCH_OP_ST_SYMSTR:
-			ret = val ? fetch_store_symstrlen(addr) : 0;
+			ret = val ? fetch_store_symstrlen(val + offset) : 0;
 			code++;
 			goto array;
 		default:
@@ -182,33 +248,33 @@ stage3:
 		}
 	}
 
+	/*
+	 * Once val is zero, it is pointing to NULL. Any new dereference is
+	 * also treated as a NULL pointer.
+	 */
+	offset = val ? code->offset : 0;
+
 	switch (code->op) {
 	case FETCH_OP_ST_RAW:
 		fetch_store_raw(val, code, dest);
 		break;
 	case FETCH_OP_ST_MEM:
-		if (!addr || probe_mem_read(dest, (void *)addr, code->size) < 0)
-			memset(dest, 0, code->size);
+		do_probe_mem_read(dest, (void *)val + offset, code->size);
 		break;
 	case FETCH_OP_ST_UMEM:
-		if (!addr || probe_mem_read_user(dest, (void *)addr, code->size) < 0)
-			memset(dest, 0, code->size);
+		do_probe_mem_read_user(dest, (void *)val + offset, code->size);
 		break;
 	case FETCH_OP_ST_STRING:
+		loc = *(u32 *)dest;
+		ret = do_fetch_store_string(val + offset, dest, base);
+		break;
 	case FETCH_OP_ST_USTRING:
 		loc = *(u32 *)dest;
-		if (!addr) {
-			*(u32 *)dest = make_data_loc(0, get_loc_offs(loc));
-			ret = 0;
-		} else if (code->op == FETCH_OP_ST_STRING) {
-			ret = fetch_store_string(addr, dest, base);
-		} else {
-			ret = fetch_store_string_user(addr, dest, base);
-		}
+		ret = do_fetch_store_string_user(val + offset, dest, base);
 		break;
 	case FETCH_OP_ST_SYMSTR:
 		loc = *(u32 *)dest;
-		ret = fetch_store_symstring(addr, dest, base);
+		ret = fetch_store_symstring(val + offset, dest, base);
 		break;
 	default:
 		return -EILSEQ;

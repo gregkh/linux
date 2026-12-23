@@ -20,8 +20,8 @@
 #include "include/perms.h"
 #include "include/policy.h"
 
-struct aa_perms nullperms;
-struct aa_perms allperms = { .allow = ALL_PERMS_MASK,
+const struct aa_perms nullperms;
+const struct aa_perms allperms = { .allow = ALL_PERMS_MASK,
 			     .quiet = ALL_PERMS_MASK,
 			     .hide = ALL_PERMS_MASK };
 
@@ -30,7 +30,7 @@ struct val_table_ent {
 	int value;
 };
 
-static struct val_table_ent debug_values_table[] = {
+static const struct val_table_ent debug_values_table[] = {
 	{ "N", DEBUG_NONE },
 	{ "none", DEBUG_NONE },
 	{ "n", DEBUG_NONE },
@@ -44,13 +44,16 @@ static struct val_table_ent debug_values_table[] = {
 	{ "domain", DEBUG_DOMAIN },
 	{ "policy", DEBUG_POLICY },
 	{ "interface", DEBUG_INTERFACE },
+	{ "unpack", DEBUG_UNPACK },
+	{ "tags", DEBUG_TAGS },
 	{ NULL, 0 }
 };
 
-static struct val_table_ent *val_table_find_ent(struct val_table_ent *table,
-						const char *name, size_t len)
+static const struct val_table_ent *
+val_table_find_ent(const struct val_table_ent *table,
+		   const char *name, size_t len)
 {
-	struct val_table_ent *entry;
+	const struct val_table_ent *entry;
 
 	for (entry = table; entry->str != NULL; entry++) {
 		if (strncmp(entry->str, name, len) == 0 &&
@@ -62,7 +65,7 @@ static struct val_table_ent *val_table_find_ent(struct val_table_ent *table,
 
 int aa_parse_debug_params(const char *str)
 {
-	struct val_table_ent *ent;
+	const struct val_table_ent *ent;
 	const char *next;
 	int val = 0;
 
@@ -118,18 +121,18 @@ int aa_print_debug_params(char *buffer)
 
 bool aa_resize_str_table(struct aa_str_table *t, int newsize, gfp_t gfp)
 {
-	char **n;
+	struct aa_str_table_ent *n;
 	int i;
 
 	if (t->size == newsize)
 		return true;
-	n = kcalloc(newsize, sizeof(*n), gfp);
+	n = kzalloc_objs(*n, newsize, gfp);
 	if (!n)
 		return false;
 	for (i = 0; i < min(t->size, newsize); i++)
 		n[i] = t->table[i];
 	for (; i < t->size; i++)
-		kfree_sensitive(t->table[i]);
+		kfree_sensitive(t->table[i].strs);
 	if (newsize > t->size)
 		memset(&n[t->size], 0, (newsize-t->size)*sizeof(*n));
 	kfree_sensitive(t->table);
@@ -140,10 +143,10 @@ bool aa_resize_str_table(struct aa_str_table *t, int newsize, gfp_t gfp)
 }
 
 /**
- * aa_free_str_table - free entries str table
+ * aa_destroy_str_table - free entries str table
  * @t: the string table to free  (MAYBE NULL)
  */
-void aa_free_str_table(struct aa_str_table *t)
+void aa_destroy_str_table(struct aa_str_table *t)
 {
 	int i;
 
@@ -152,7 +155,7 @@ void aa_free_str_table(struct aa_str_table *t)
 			return;
 
 		for (i = 0; i < t->size; i++)
-			kfree_sensitive(t->table[i]);
+			kfree_sensitive(t->table[i].strs);
 		kfree_sensitive(t->table);
 		t->table = NULL;
 		t->size = 0;
@@ -233,7 +236,7 @@ __counted char *aa_str_alloc(int size, gfp_t gfp)
 {
 	struct counted_str *str;
 
-	str = kmalloc(struct_size(str, name, size), gfp);
+	str = kmalloc_flex(*str, name, size, gfp);
 	if (!str)
 		return NULL;
 
@@ -361,6 +364,13 @@ void aa_audit_perm_mask(struct audit_buffer *ab, u32 mask, const char *chrs,
 void aa_apply_modes_to_perms(const struct aa_profile *profile,
 			     struct aa_perms *perms)
 {
+	if (KILL_MODE(profile))
+		perms->kill = ~perms->allow;
+	else if (COMPLAIN_MODE(profile))
+		perms->complain |= ~(perms->allow | perms->deny);
+	else if (USER_MODE(profile))
+		perms->prompt |= ~(perms->allow | perms->deny);
+
 	switch (AUDIT_MODE(profile)) {
 	case AUDIT_ALL:
 		perms->audit = ALL_PERMS_MASK;
@@ -372,16 +382,12 @@ void aa_apply_modes_to_perms(const struct aa_profile *profile,
 		perms->audit = 0;
 		fallthrough;
 	case AUDIT_QUIET_DENIED:
-		perms->quiet = ALL_PERMS_MASK;
+		perms->quiet |= ~perms->allow;
+		break;
+	case AUDIT_QUIET_ALLOWED:
+		perms->quiet |= perms->complain | perms->allow;
 		break;
 	}
-
-	if (KILL_MODE(profile))
-		perms->kill = ALL_PERMS_MASK;
-	else if (COMPLAIN_MODE(profile))
-		perms->complain = ALL_PERMS_MASK;
-	else if (USER_MODE(profile))
-		perms->prompt = ALL_PERMS_MASK;
 }
 
 void aa_profile_match_label(const struct aa_profile *profile,
@@ -420,7 +426,7 @@ int aa_check_perms(struct aa_profile *profile, const struct aa_perms *perms,
 		   u32 request, struct apparmor_audit_data *ad,
 		   void (*cb)(struct audit_buffer *, void *))
 {
-	int type, error;
+	int error;
 	u32 denied = request & (~perms->allow | perms->deny);
 
 	if (likely(!denied)) {
@@ -429,17 +435,9 @@ int aa_check_perms(struct aa_profile *profile, const struct aa_perms *perms,
 		if (!request || !ad)
 			return 0;
 
-		type = AUDIT_APPARMOR_AUDIT;
 		error = 0;
 	} else {
 		error = -EACCES;
-
-		if (denied & perms->kill)
-			type = AUDIT_APPARMOR_KILL;
-		else if (denied == (denied & perms->complain))
-			type = AUDIT_APPARMOR_ALLOWED;
-		else
-			type = AUDIT_APPARMOR_DENIED;
 
 		if (denied == (denied & perms->hide))
 			error = -ENOENT;
@@ -448,6 +446,8 @@ int aa_check_perms(struct aa_profile *profile, const struct aa_perms *perms,
 		if (!ad || !denied)
 			return error;
 	}
+
+	int type = aa_select_audit_type(denied, perms);
 
 	if (ad) {
 		ad->subj_label = &profile->label;
@@ -511,3 +511,4 @@ void aa_policy_destroy(struct aa_policy *policy)
 	/* don't free name as its a subset of hname */
 	aa_put_str(policy->hname);
 }
+

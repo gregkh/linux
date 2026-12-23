@@ -2456,7 +2456,7 @@ int vfio_ap_mdev_probe_queue(struct ap_device *apdev)
 	if (ret)
 		goto err_release_locks;
 
-	q = kzalloc(sizeof(*q), GFP_KERNEL);
+	q = kzalloc_obj(*q);
 	if (!q) {
 		ret = -ENOMEM;
 		goto err_remove_group;

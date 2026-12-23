@@ -36,7 +36,7 @@ static void v9fs_begin_writeback(struct netfs_io_request *wreq)
 
 	fid = v9fs_fid_find_inode(wreq->inode, true, INVALID_UID, true);
 	if (!fid) {
-		WARN_ONCE(1, "folio expected an open fid inode->i_ino=%lx\n",
+		WARN_ONCE(1, "folio expected an open fid inode->i_ino=%llx\n",
 			  wreq->inode->i_ino);
 		return;
 	}
@@ -60,14 +60,15 @@ static void v9fs_issue_write(struct netfs_io_subrequest *subreq)
 
 	len = p9_client_write(fid, subreq->start, &subreq->io_iter, &err);
 	if (len > 0) {
-		unsigned long long end = subreq->start + len, i_size, remote;
+		uoff_t end = subreq->start + len, i_size, remote, zp;
 		bool set = false;
 
 		spin_lock(&inode->i_lock);
 
 		/* We can read the sizes directly as we hold i_lock. */
 		i_size = inode->i_size;
-		remote = ictx->remote_i_size;
+		remote = ictx->_remote_i_size;
+		zp = ictx->_zero_point;
 
 		if (end > i_size) {
 			i_size = end;
@@ -78,10 +79,8 @@ static void v9fs_issue_write(struct netfs_io_subrequest *subreq)
 			set = true;
 		}
 
-		if (set) {
-			i_size_write(inode, i_size);
-			ictx->remote_i_size = remote;
-		}
+		if (set)
+			netfs_write_sizes(inode, i_size, remote, zp);
 		spin_unlock(&inode->i_lock);
 
 		__set_bit(NETFS_SREQ_MADE_PROGRESS, &subreq->flags);
@@ -195,7 +194,7 @@ static int v9fs_init_request(struct netfs_io_request *rreq, struct file *file)
 	return 0;
 
 no_fid:
-	WARN_ONCE(1, "folio expected an open fid inode->i_ino=%lx\n",
+	WARN_ONCE(1, "folio expected an open fid inode->i_ino=%llx\n",
 		  rreq->inode->i_ino);
 	return -EINVAL;
 }
